@@ -85,6 +85,10 @@ techcrunch-scraper/
 ├── sql/
 │   └── init.sql              # création des tables
 │
+├── docs/
+│   ├── images/               # captures d'écran du README
+│   └── presentations/        # les 3 présentations (PDF)
+│
 └── tests/                      # 15 tests (voir la section Tests)
     ├── conftest.py             # outils partagés : fausse base, client de test
     ├── fixtures/
@@ -163,6 +167,8 @@ TechCrunch → fetcher.py → parser.py → storage.py → MySQL → routes.py �
 ## Interface web
 
 Une fois le projet lancé, ouvrir **http://localhost:8000** : une page permet de parcourir les articles sans écrire de requête.
+
+![Interface web](docs/images/10-interface-web.png)
 
 - **Catégories** : un bouton par catégorie, avec son nombre d'articles
 - **Recherche** : les résultats se mettent à jour pendant la frappe
