@@ -1,0 +1,43 @@
+services:
+  # Base de données MySQL
+  db:
+    image: mysql:8.4
+    env_file: .env
+    ports:
+      # 3307 côté ordinateur, pour ne pas entrer en conflit avec un MySQL déjà installé
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # Script exécuté automatiquement au premier démarrage (création des tables)
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # La base est prête quand elle répond sur le réseau
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  # Scraper : récupère les articles, les enregistre, puis s'arrête
+  scraper:
+    build: .
+    env_file: .env
+    command: python -m app.scraper.main
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # API : reste allumée sur http://localhost:8000
+  api:
+    build: .
+    env_file: .env
+    command: uvicorn app.api.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  # Les données MySQL sont conservées entre deux lancements
+  mysql_data:
