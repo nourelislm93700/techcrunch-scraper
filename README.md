@@ -1,6 +1,6 @@
 # TechCrunch Scraper
 
-Récupération d'articles du site [TechCrunch](https://techcrunch.com) par catégorie (crypto, apps, IA...), stockage dans une base **MySQL** et consultation via une **API FastAPI**. Le projet entier est dockerisé.
+Récupération d'articles du site [TechCrunch](https://techcrunch.com) dans ses 22 catégories (IA, apps, crypto, fintech...), stockage dans une base **MySQL** et consultation via une **API FastAPI**. Le projet entier est dockerisé.
 
 ## Sommaire
 
@@ -15,10 +15,12 @@ Récupération d'articles du site [TechCrunch](https://techcrunch.com) par caté
 - [Schéma de la base de données](#schéma-de-la-base-de-données)
 - [Choix techniques](#choix-techniques)
 - [Limites et améliorations possibles](#limites-et-améliorations-possibles)
+- [Historique des versions](#historique-des-versions)
 
 ## Fonctionnalités
 
 - Scraping des pages de catégorie de TechCrunch (`techcrunch.com/category/<nom>/`), avec passage automatique aux pages suivantes
+- Les 22 catégories du site sont récupérées, 20 articles par catégorie par défaut
 - Extraction du titre, de l'URL, du ou des auteurs et de la date de publication de chaque article
 - Stockage dans MySQL sans doublons : le scraper peut être relancé sans risque
 - API REST pour consulter les articles, les filtrer par catégorie et lister les catégories
@@ -166,7 +168,7 @@ Réponse de l'API (code 200) :
 
 ![Réponse de GET /articles](docs/images/05-swagger-reponse.png)
 
-Résultat de `GET /categories` avec les 5 catégories récupérées :
+Résultat de `GET /categories` : chaque catégorie avec son nombre d'articles :
 
 ![Réponse de GET /categories](docs/images/06-categories.png)
 
@@ -300,10 +302,17 @@ Diagramme généré par MySQL Workbench (Reverse Engineer) :
 
 ## Limites et améliorations possibles
 
-- **Articles dans plusieurs catégories** : un article est rattaché à la première catégorie dans laquelle il a été trouvé. C'est pourquoi certaines catégories comptent moins de 20 articles (17 pour `startups`, par exemple) : les articles déjà enregistrés dans une autre catégorie sont ignorés. Une table d'association `article_categories` (relation n-n) permettrait de garder toutes les catégories d'un article.
+- **Articles dans plusieurs catégories** : un article est rattaché à la première catégorie dans laquelle il a été trouvé. C'est pourquoi beaucoup de catégories comptent moins de 20 articles : les articles déjà enregistrés dans une autre catégorie sont ignorés. Une table d'association `article_categories` (relation n-n) permettrait de garder toutes les catégories d'un article.
 - **Articles promotionnels** : TechCrunch range aussi ses annonces d'événements (auteur « TechCrunch Events ») dans les catégories. On pourrait les filtrer dans le parser.
 - **Contenu des articles** : seules les informations des pages de catégorie sont récupérées. On pourrait visiter chaque article pour en extraire le résumé ou le texte complet.
 - **Source plus robuste** : TechCrunch tourne sous WordPress et propose des flux RSS par catégorie. Ils seraient moins sensibles aux changements de design du site que le HTML.
 - **Planification** : lancer le scraper automatiquement à intervalles réguliers (cron, Airflow).
 - **API** : ajouter une recherche par mot-clé dans les titres et un filtre par date.
 - **Tests** : ajouter des tests de l'API et du stockage avec une base de test.
+
+## Historique des versions
+
+| Version | Contenu |
+|---|---|
+| **v1.1** | Récupération des 22 catégories de TechCrunch (au lieu de 5) |
+| **v1.0** | Première version : scraper (5 catégories), base MySQL, API FastAPI, Docker et documentation |
