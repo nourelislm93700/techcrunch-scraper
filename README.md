@@ -343,6 +343,6 @@ Diagramme généré par MySQL Workbench (Reverse Engineer) :
 
 | Version | Contenu |
 |---|---|
-| **v1.2** | Interface web, recherche dans les titres, tri par date et nombre total de résultats (`X-Total-Count`) |
+| **v2.0** | Interface web (HTML, CSS, JavaScript), recherche dans les titres, tri par date et nombre total de résultats (`X-Total-Count`) |
 | **v1.1** | Récupération des 22 catégories de TechCrunch (au lieu de 5) |
 | **v1.0** | Première version : scraper (5 catégories), base MySQL, API FastAPI, Docker et documentation |
