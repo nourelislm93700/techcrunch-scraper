@@ -65,8 +65,10 @@ techcrunch-scraper/
 │       ├── main.py           # création de l'application FastAPI
 │       ├── schemas.py        # format des réponses (modèles Pydantic)
 │       ├── routes.py         # endpoints /articles et /categories
-│       └── static/
-│           └── index.html    # interface web (HTML, CSS, JavaScript)
+│       └── static/           # interface web
+│           ├── index.html    # structure de la page
+│           ├── style.css     # mise en forme
+│           └── app.js        # appels à l'API et affichage
 │
 ├── sql/
 │   └── init.sql              # création des tables
@@ -152,7 +154,7 @@ Une fois le projet lancé, ouvrir **http://localhost:8000** : une page permet de
 - **Statistiques** : nombre d'articles, de catégories et date de l'article le plus récent
 - **Lien partageable** : les filtres sont gardés dans l'adresse (ex : `http://localhost:8000/?category=cryptocurrency&search=bitcoin`)
 
-La page est un seul fichier HTML, servi par FastAPI, qui appelle l'API ci-dessous. Elle n'utilise aucun framework et ne demande aucune installation supplémentaire.
+La page est faite de trois fichiers (HTML, CSS et JavaScript) dans `app/api/static/`, servis par FastAPI. Le JavaScript appelle l'API décrite ci-dessous. Aucun framework, aucune installation supplémentaire.
 
 ## Utiliser l'API
 
