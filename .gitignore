@@ -1,0 +1,19 @@
+# Variables d'environnement (mots de passe, identifiants)
+.env
+
+# Fichiers générés par Python
+__pycache__/
+*.pyc
+
+# Environnement virtuel Python
+venv/
+.venv/
+
+# Cache des tests
+.pytest_cache/
+
+# Fichiers de l'éditeur et du système
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

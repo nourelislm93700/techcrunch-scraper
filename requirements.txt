@@ -1,0 +1,16 @@
+# Scraping
+requests==2.34.2
+beautifulsoup4==4.15.0
+
+# Base de données
+mysql-connector-python==26.10.0
+
+# API
+fastapi==0.168.1
+uvicorn==0.57.0
+
+# Configuration
+python-dotenv==1.2.4
+
+# Tests
+pytest==9.2.0

@@ -1,0 +1,275 @@
+# TechCrunch Scraper
+
+Récupération d'articles du site [TechCrunch](https://techcrunch.com) par catégorie (crypto, apps, IA...), stockage dans une base **MySQL** et consultation via une **API FastAPI**. Le projet entier est dockerisé.
+
+## Sommaire
+
+- [Fonctionnalités](#fonctionnalités)
+- [Technologies](#technologies)
+- [Architecture du projet](#architecture-du-projet)
+- [Lancer le projet avec Docker](#lancer-le-projet-avec-docker)
+- [Utiliser l'API](#utiliser-lapi)
+- [Consulter la base avec MySQL Workbench](#consulter-la-base-avec-mysql-workbench)
+- [Lancer le projet sans Docker](#lancer-le-projet-sans-docker)
+- [Tests](#tests)
+- [Schéma de la base de données](#schéma-de-la-base-de-données)
+- [Choix techniques](#choix-techniques)
+- [Limites et améliorations possibles](#limites-et-améliorations-possibles)
+
+## Fonctionnalités
+
+- Scraping des pages de catégorie de TechCrunch (`techcrunch.com/category/<nom>/`), avec passage automatique aux pages suivantes
+- Extraction du titre, de l'URL, du ou des auteurs et de la date de publication de chaque article
+- Stockage dans MySQL sans doublons : le scraper peut être relancé sans risque
+- API REST pour consulter les articles, les filtrer par catégorie et lister les catégories
+- Configuration (catégories, nombre d'articles, délai entre requêtes) modifiable dans le fichier `.env`, sans toucher au code
+
+## Technologies
+
+| Rôle | Outil |
+|---|---|
+| Langage | Python 3.12 |
+| Téléchargement des pages | requests |
+| Analyse du HTML | BeautifulSoup |
+| Base de données | MySQL 8.4 (connecteur `mysql-connector-python`) |
+| API | FastAPI + Uvicorn |
+| Tests | pytest |
+| Conteneurisation | Docker + Docker Compose |
+
+## Architecture du projet
+
+```
+techcrunch-scraper/
+├── README.md
+├── .env.example              # modèle des variables d'environnement
+├── .gitignore
+├── docker-compose.yml        # services : db, scraper, api
+├── Dockerfile                # image Python commune au scraper et à l'API
+├── requirements.txt
+│
+├── app/
+│   ├── config.py             # lit les variables d'environnement
+│   ├── database.py           # connexion MySQL partagée
+│   │
+│   ├── scraper/
+│   │   ├── main.py           # point d'entrée : boucle sur les catégories
+│   │   ├── fetcher.py        # télécharge les pages (délai, User-Agent, nouvelles tentatives)
+│   │   ├── parser.py         # extrait les articles du HTML
+│   │   └── storage.py        # enregistre les articles en base
+│   │
+│   └── api/
+│       ├── main.py           # création de l'application FastAPI
+│       ├── schemas.py        # format des réponses (modèles Pydantic)
+│       └── routes.py         # endpoints /articles et /categories
+│
+├── sql/
+│   └── init.sql              # création des tables
+│
+└── tests/
+    ├── fixtures/
+    │   └── category_page.html  # extrait d'une vraie page TechCrunch
+    └── test_parser.py          # tests du parser, sans appel réseau
+```
+
+Le parcours des données :
+
+```
+TechCrunch → fetcher.py → parser.py → storage.py → MySQL → routes.py → utilisateur
+             télécharge   extrait     enregistre            expose
+```
+
+## Lancer le projet avec Docker
+
+### Prérequis
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) installé et démarré
+- Git
+
+### Étapes
+
+1. **Cloner le dépôt**
+
+   ```bash
+   git clone https://github.com/nourelislm93700/techcrunch-scraper.git
+   cd techcrunch-scraper
+   ```
+
+2. **Créer le fichier `.env`** à partir du modèle
+
+   ```bash
+   cp .env.example .env        # macOS / Linux
+   copy .env.example .env      # Windows
+   ```
+
+   Les valeurs par défaut fonctionnent telles quelles. Tu peux modifier les catégories à récupérer, le nombre d'articles par catégorie ou les mots de passe.
+
+3. **Lancer le projet**
+
+   ```bash
+   docker compose up --build
+   ```
+
+   Cette commande :
+   - démarre MySQL et crée les tables à partir de `sql/init.sql` ;
+   - lance le scraper, qui récupère les articles puis s'arrête ;
+   - démarre l'API sur http://localhost:8000.
+
+   Dans le terminal, le scraper affiche sa progression :
+
+   ```
+   [INFO] Catégorie « cryptocurrency » : récupération des articles...
+   [INFO] Catégorie « cryptocurrency » : 20 articles trouvés, 20 nouveaux enregistrés
+   ...
+   [INFO] Terminé : 100 nouveaux articles au total.
+   ```
+
+4. **Relancer uniquement le scraper** (pour récupérer les nouveaux articles)
+
+   ```bash
+   docker compose run --rm scraper
+   ```
+
+5. **Arrêter le projet**
+
+   ```bash
+   docker compose down        # arrête les conteneurs, garde les données
+   docker compose down -v     # arrête et supprime aussi les données MySQL
+   ```
+
+## Utiliser l'API
+
+La documentation interactive est disponible sur **http://localhost:8000/docs** : chaque route peut y être testée avec le bouton « Try it out ».
+
+| Méthode | Route | Description |
+|---|---|---|
+| GET | `/` | Message d'accueil |
+| GET | `/articles` | Liste des articles, du plus récent au plus ancien |
+| GET | `/articles/{id}` | Détail d'un article (404 si introuvable) |
+| GET | `/categories` | Liste des catégories avec leur nombre d'articles |
+
+Paramètres de `/articles` :
+
+| Paramètre | Description | Défaut |
+|---|---|---|
+| `category` | Filtrer par catégorie (ex : `cryptocurrency`) | aucun |
+| `limit` | Nombre d'articles renvoyés (1 à 100) | 20 |
+| `offset` | Nombre d'articles à sauter, pour la pagination | 0 |
+
+### Exemples
+
+```bash
+# Les 5 derniers articles crypto
+curl "http://localhost:8000/articles?category=cryptocurrency&limit=5"
+
+# Un article précis
+curl "http://localhost:8000/articles/1"
+
+# Les catégories
+curl "http://localhost:8000/categories"
+```
+
+Exemple de réponse de `/articles/1` :
+
+```json
+{
+  "id": 1,
+  "title": "A crypto wunderkind raised $35M from a16z, Thrive to solve AI’s fundamental cybersecurity problem",
+  "url": "https://techcrunch.com/2026/12/08/a-crypto-wunderkind-raised-35m-from-a16z-thrive-to-solve-ais-fundamental-cybersecurity-problem/",
+  "author": "Julie Bort",
+  "published_at": "2026-12-08T16:41:00",
+  "category": "cryptocurrency",
+  "scraped_at": "2026-12-15T12:30:05"
+}
+```
+
+## Consulter la base avec MySQL Workbench
+
+Pendant que le projet tourne, crée une nouvelle connexion dans MySQL Workbench :
+
+| Champ | Valeur |
+|---|---|
+| Hostname | `127.0.0.1` |
+| Port | port exposé par le service `db` dans `docker-compose.yml` |
+| Username | valeur de `MYSQL_USER` dans `.env` (`techcrunch` par défaut) |
+| Password | valeur de `MYSQL_PASSWORD` dans `.env` |
+
+Exemple de requête :
+
+```sql
+SELECT c.name AS categorie, COUNT(*) AS nb_articles
+FROM articles a
+JOIN categories c ON c.id = a.category_id
+GROUP BY c.name
+ORDER BY nb_articles DESC;
+```
+
+## Lancer le projet sans Docker
+
+Il faut un serveur MySQL installé en local.
+
+1. Exécuter `sql/init.sql` dans MySQL Workbench, en ajoutant au début :
+
+   ```sql
+   CREATE DATABASE IF NOT EXISTS techcrunch;
+   USE techcrunch;
+   ```
+
+2. Créer le `.env` et y mettre `MYSQL_HOST=localhost`, ainsi que l'utilisateur et le mot de passe de ton MySQL local.
+
+3. Installer les dépendances et lancer le projet depuis la racine :
+
+   ```bash
+   python -m venv venv
+   venv\Scripts\activate            # Windows
+   source venv/bin/activate         # macOS / Linux
+
+   pip install -r requirements.txt
+
+   python -m app.scraper.main                 # scraper
+   uvicorn app.api.main:app --reload          # API sur http://localhost:8000
+   ```
+
+## Tests
+
+Les tests vérifient le parser sur un extrait de vraie page TechCrunch enregistré dans `tests/fixtures/`. Ils n'utilisent ni internet ni la base de données : ils passent même si le site est indisponible.
+
+```bash
+python -m pytest
+```
+
+## Schéma de la base de données
+
+```
+┌──────────────────┐            ┌────────────────────────────┐
+│    categories    │            │          articles          │
+├──────────────────┤            ├────────────────────────────┤
+│ id   (PK)        │◄───────────┤ category_id (FK)           │
+│ name (UNIQUE)    │    1 — n   │ id           (PK)          │
+└──────────────────┘            │ title                      │
+                                │ url          (UNIQUE)      │
+                                │ author                     │
+                                │ published_at               │
+                                │ scraped_at                 │
+                                └────────────────────────────┘
+```
+
+- La contrainte `UNIQUE` sur `url` empêche les doublons quand le scraper est relancé.
+- Les dates de publication sont stockées en **UTC**.
+
+## Choix techniques
+
+- **requests + BeautifulSoup plutôt que Scrapy** : pour quelques pages par catégorie, ces deux bibliothèques suffisent et rendent le code plus simple à lire.
+- **Scraper découpé en trois étapes** (télécharger, extraire, enregistrer) : chaque fichier a une seule responsabilité, et le parser peut être testé sans réseau ni base de données.
+- **SQL écrit à la main plutôt qu'un ORM** : les requêtes restent visibles et faciles à comprendre. Elles sont toutes paramétrées (`%s`), ce qui protège contre les injections SQL.
+- **Configuration dans le `.env`** : aucun mot de passe dans le code, et les réglages se changent sans modifier le Python.
+- **Scraping respectueux** : User-Agent explicite, pause entre chaque requête, nombre d'articles limité par catégorie.
+- **Une seule image Docker** pour le scraper et l'API : seule la commande de lancement change.
+
+## Limites et améliorations possibles
+
+- **Articles dans plusieurs catégories** : un article est rattaché à la première catégorie dans laquelle il a été trouvé. Une table d'association `article_categories` (relation n-n) permettrait de garder toutes ses catégories.
+- **Contenu des articles** : seules les informations des pages de catégorie sont récupérées. On pourrait visiter chaque article pour en extraire le résumé ou le texte complet.
+- **Source plus robuste** : TechCrunch tourne sous WordPress et propose des flux RSS par catégorie. Ils seraient moins sensibles aux changements de design du site que le HTML.
+- **Planification** : lancer le scraper automatiquement à intervalles réguliers (cron, Airflow).
+- **API** : ajouter une recherche par mot-clé dans les titres et un filtre par date.
+- **Tests** : ajouter des tests de l'API et du stockage avec une base de test.
