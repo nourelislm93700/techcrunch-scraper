@@ -4,6 +4,7 @@ Récupération d'articles du site [TechCrunch](https://techcrunch.com) dans ses 
 
 ## Sommaire
 
+- [Documentation](#documentation)
 - [Fonctionnalités](#fonctionnalités)
 - [Technologies](#technologies)
 - [Architecture du projet](#architecture-du-projet)
@@ -17,6 +18,16 @@ Récupération d'articles du site [TechCrunch](https://techcrunch.com) dans ses 
 - [Choix techniques](#choix-techniques)
 - [Limites et améliorations possibles](#limites-et-améliorations-possibles)
 - [Historique des versions](#historique-des-versions)
+
+## Documentation
+
+Trois présentations détaillent le projet, dans `docs/presentations/` :
+
+| Document | Contenu |
+|---|---|
+| [1 - Documentation initiale](docs/presentations/1%20-%20Documentation%20initiale.pdf) | Le projet en version 1.0 : consigne, architecture, démonstration, choix techniques |
+| [2 - Navigation du site](docs/presentations/2%20-%20Navigation%20du%20site.pdf) | Guide d'utilisation de l'interface web (version 2.0) |
+| [3 - Fonctionnement technique](docs/presentations/3%20-%20Fonctionnement%20technique.pdf) | Architecture, rôle de chaque dossier, API, tests, Docker, sécurité |
 
 ## Fonctionnalités
 
@@ -50,6 +61,7 @@ techcrunch-scraper/
 ├── docker-compose.yml        # services : db, scraper, api
 ├── Dockerfile                # image Python commune au scraper et à l'API
 ├── requirements.txt
+├── pytest.ini                # configuration des tests
 │
 ├── app/
 │   ├── config.py             # lit les variables d'environnement
@@ -73,10 +85,15 @@ techcrunch-scraper/
 ├── sql/
 │   └── init.sql              # création des tables
 │
-└── tests/
+└── tests/                      # 15 tests (voir la section Tests)
+    ├── conftest.py             # outils partagés : fausse base, client de test
     ├── fixtures/
     │   └── category_page.html  # extrait d'une vraie page TechCrunch
-    └── test_parser.py          # tests du parser, sans appel réseau
+    ├── test_parser.py          # unitaires
+    ├── test_fetcher.py         # unitaires
+    ├── test_scraper_integration.py  # intégration
+    ├── test_api.py             # intégration
+    └── test_validation.py      # validation
 ```
 
 Le parcours des données :
@@ -291,10 +308,22 @@ Il faut un serveur MySQL installé en local.
 
 ## Tests
 
-Les tests vérifient le parser sur un extrait de vraie page TechCrunch enregistré dans `tests/fixtures/`. Ils n'utilisent ni internet ni la base de données : ils passent même si le site est indisponible.
+15 tests, rangés en trois catégories. Ils n'utilisent **ni internet ni la base MySQL** : les pages TechCrunch viennent d'un fichier HTML enregistré (`tests/fixtures/`) et la base est remplacée par de faux objets. Ils passent donc même si le site ou la base sont indisponibles.
+
+| Catégorie | Fichier | Nb | Ce qui est vérifié |
+|---|---|---|---|
+| Unitaires | `test_parser.py` | 5 | Extraction des articles : titre, URL, auteurs, date en UTC, blocs sans lien, page suivante |
+| Unitaires | `test_fetcher.py` | 3 | Construction des URL, page 404, 3 essais en cas d'erreur réseau |
+| Intégration | `test_scraper_integration.py` | 3 | Pagination jusqu'à la limite, arrêt sans page suivante, enregistrement sans doublons |
+| Intégration | `test_api.py` | 2 | Filtres, tri et en-tête `X-Total-Count` ; interface web et fichiers statiques |
+| Validation | `test_validation.py` | 2 | Paramètres invalides refusés (422), article inexistant (404) |
+
+Lancement depuis la racine du projet, après `pip install -r requirements.txt` :
 
 ```bash
-python -m pytest
+python -m pytest              # les 15 tests
+python -m pytest -v           # avec le nom de chaque test
+python -m pytest -m unit      # seulement une catégorie : unit, integration ou validation
 ```
 
 ## Schéma de la base de données
@@ -337,7 +366,7 @@ Diagramme généré par MySQL Workbench (Reverse Engineer) :
 - **Source plus robuste** : TechCrunch tourne sous WordPress et propose des flux RSS par catégorie. Ils seraient moins sensibles aux changements de design du site que le HTML.
 - **Planification** : lancer le scraper automatiquement à intervalles réguliers (cron, Airflow).
 - **API** : ajouter un filtre par période (entre deux dates) et une recherche par auteur.
-- **Tests** : ajouter des tests de l'API et du stockage avec une base de test.
+- **Tests** : ajouter des tests sur une vraie base MySQL de test (conteneur dédié).
 
 ## Historique des versions
 
