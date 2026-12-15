@@ -114,14 +114,13 @@ TechCrunch → fetcher.py → parser.py → storage.py → MySQL → routes.py �
    - lance le scraper, qui récupère les articles puis s'arrête ;
    - démarre l'API sur http://localhost:8000.
 
-   Dans le terminal, le scraper affiche sa progression :
+   Dans le terminal, on voit MySQL devenir prêt (`Healthy`), puis le scraper enregistrer les articles pendant que l'API démarre :
 
-   ```
-   [INFO] Catégorie « cryptocurrency » : récupération des articles...
-   [INFO] Catégorie « cryptocurrency » : 20 articles trouvés, 20 nouveaux enregistrés
-   ...
-   [INFO] Terminé : 100 nouveaux articles au total.
-   ```
+   ![Logs de docker compose up](docs/images/01-docker-compose-up.png)
+
+   Dans Docker Desktop, `db` et `api` restent allumés, tandis que `scraper` s'arrête une fois son travail terminé :
+
+   ![Conteneurs dans Docker Desktop](docs/images/02-docker-desktop.png)
 
 4. **Relancer uniquement le scraper** (pour récupérer les nouveaux articles)
 
@@ -140,6 +139,8 @@ TechCrunch → fetcher.py → parser.py → storage.py → MySQL → routes.py �
 
 La documentation interactive est disponible sur **http://localhost:8000/docs** : chaque route peut y être testée avec le bouton « Try it out ».
 
+![Documentation Swagger de l'API](docs/images/03-swagger-accueil.png)
+
 | Méthode | Route | Description |
 |---|---|---|
 | GET | `/` | Message d'accueil |
@@ -155,7 +156,21 @@ Paramètres de `/articles` :
 | `limit` | Nombre d'articles renvoyés (1 à 100) | 20 |
 | `offset` | Nombre d'articles à sauter, pour la pagination | 0 |
 
-### Exemples
+### Exemple dans Swagger
+
+Recherche des 3 derniers articles crypto :
+
+![Paramètres de GET /articles](docs/images/04-swagger-parametres.png)
+
+Réponse de l'API (code 200) :
+
+![Réponse de GET /articles](docs/images/05-swagger-reponse.png)
+
+Résultat de `GET /categories` avec les 5 catégories récupérées :
+
+![Réponse de GET /categories](docs/images/06-categories.png)
+
+### Exemples en ligne de commande
 
 ```bash
 # Les 5 derniers articles crypto
@@ -189,11 +204,23 @@ Pendant que le projet tourne, crée une nouvelle connexion dans MySQL Workbench 
 | Champ | Valeur |
 |---|---|
 | Hostname | `127.0.0.1` |
-| Port | port exposé par le service `db` dans `docker-compose.yml` |
+| Port | `3307` (choisi pour ne pas entrer en conflit avec un MySQL déjà installé sur le port 3306) |
 | Username | valeur de `MYSQL_USER` dans `.env` (`techcrunch` par défaut) |
 | Password | valeur de `MYSQL_PASSWORD` dans `.env` |
 
-Exemple de requête :
+Les 10 articles les plus récents, avec leur catégorie :
+
+```sql
+SELECT a.id, a.title, a.author, a.published_at, c.name AS categorie
+FROM articles a
+JOIN categories c ON c.id = a.category_id
+ORDER BY a.published_at DESC
+LIMIT 10;
+```
+
+![Articles les plus récents dans MySQL Workbench](docs/images/07-workbench-articles.png)
+
+Le nombre d'articles par catégorie :
 
 ```sql
 SELECT c.name AS categorie, COUNT(*) AS nb_articles
@@ -202,6 +229,8 @@ JOIN categories c ON c.id = a.category_id
 GROUP BY c.name
 ORDER BY nb_articles DESC;
 ```
+
+![Nombre d'articles par catégorie dans MySQL Workbench](docs/images/08-workbench-requete.png)
 
 ## Lancer le projet sans Docker
 
@@ -239,6 +268,10 @@ python -m pytest
 
 ## Schéma de la base de données
 
+Diagramme généré par MySQL Workbench (Reverse Engineer) :
+
+![Schéma de la base de données](docs/images/09-schema-bdd.png)
+
 ```
 ┌──────────────────┐            ┌────────────────────────────┐
 │    categories    │            │          articles          │
@@ -267,7 +300,8 @@ python -m pytest
 
 ## Limites et améliorations possibles
 
-- **Articles dans plusieurs catégories** : un article est rattaché à la première catégorie dans laquelle il a été trouvé. Une table d'association `article_categories` (relation n-n) permettrait de garder toutes ses catégories.
+- **Articles dans plusieurs catégories** : un article est rattaché à la première catégorie dans laquelle il a été trouvé. C'est pourquoi certaines catégories comptent moins de 20 articles (17 pour `startups`, par exemple) : les articles déjà enregistrés dans une autre catégorie sont ignorés. Une table d'association `article_categories` (relation n-n) permettrait de garder toutes les catégories d'un article.
+- **Articles promotionnels** : TechCrunch range aussi ses annonces d'événements (auteur « TechCrunch Events ») dans les catégories. On pourrait les filtrer dans le parser.
 - **Contenu des articles** : seules les informations des pages de catégorie sont récupérées. On pourrait visiter chaque article pour en extraire le résumé ou le texte complet.
 - **Source plus robuste** : TechCrunch tourne sous WordPress et propose des flux RSS par catégorie. Ils seraient moins sensibles aux changements de design du site que le HTML.
 - **Planification** : lancer le scraper automatiquement à intervalles réguliers (cron, Airflow).
