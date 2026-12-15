@@ -8,6 +8,7 @@ Récupération d'articles du site [TechCrunch](https://techcrunch.com) dans ses 
 - [Technologies](#technologies)
 - [Architecture du projet](#architecture-du-projet)
 - [Lancer le projet avec Docker](#lancer-le-projet-avec-docker)
+- [Interface web](#interface-web)
 - [Utiliser l'API](#utiliser-lapi)
 - [Consulter la base avec MySQL Workbench](#consulter-la-base-avec-mysql-workbench)
 - [Lancer le projet sans Docker](#lancer-le-projet-sans-docker)
@@ -23,7 +24,8 @@ Récupération d'articles du site [TechCrunch](https://techcrunch.com) dans ses 
 - Les 22 catégories du site sont récupérées, 20 articles par catégorie par défaut
 - Extraction du titre, de l'URL, du ou des auteurs et de la date de publication de chaque article
 - Stockage dans MySQL sans doublons : le scraper peut être relancé sans risque
-- API REST pour consulter les articles, les filtrer par catégorie et lister les catégories
+- API REST pour consulter les articles : filtre par catégorie, recherche dans les titres, tri par date, pagination
+- Interface web pour parcourir les articles sans écrire de requête
 - Configuration (catégories, nombre d'articles, délai entre requêtes) modifiable dans le fichier `.env`, sans toucher au code
 
 ## Technologies
@@ -62,7 +64,9 @@ techcrunch-scraper/
 │   └── api/
 │       ├── main.py           # création de l'application FastAPI
 │       ├── schemas.py        # format des réponses (modèles Pydantic)
-│       └── routes.py         # endpoints /articles et /categories
+│       ├── routes.py         # endpoints /articles et /categories
+│       └── static/
+│           └── index.html    # interface web (HTML, CSS, JavaScript)
 │
 ├── sql/
 │   └── init.sql              # création des tables
@@ -137,6 +141,19 @@ TechCrunch → fetcher.py → parser.py → storage.py → MySQL → routes.py �
    docker compose down -v     # arrête et supprime aussi les données MySQL
    ```
 
+## Interface web
+
+Une fois le projet lancé, ouvrir **http://localhost:8000** : une page permet de parcourir les articles sans écrire de requête.
+
+- **Catégories** : un bouton par catégorie, avec son nombre d'articles
+- **Recherche** : les résultats se mettent à jour pendant la frappe
+- **Tri** : plus récents ou plus anciens d'abord
+- **Pagination** : 12 articles par page, avec boutons « Précédent » et « Suivant »
+- **Statistiques** : nombre d'articles, de catégories et date de l'article le plus récent
+- **Lien partageable** : les filtres sont gardés dans l'adresse (ex : `http://localhost:8000/?category=cryptocurrency&search=bitcoin`)
+
+La page est un seul fichier HTML, servi par FastAPI, qui appelle l'API ci-dessous. Elle n'utilise aucun framework et ne demande aucune installation supplémentaire.
+
 ## Utiliser l'API
 
 La documentation interactive est disponible sur **http://localhost:8000/docs** : chaque route peut y être testée avec le bouton « Try it out ».
@@ -145,7 +162,7 @@ La documentation interactive est disponible sur **http://localhost:8000/docs** :
 
 | Méthode | Route | Description |
 |---|---|---|
-| GET | `/` | Message d'accueil |
+| GET | `/` | Interface web |
 | GET | `/articles` | Liste des articles, du plus récent au plus ancien |
 | GET | `/articles/{id}` | Détail d'un article (404 si introuvable) |
 | GET | `/categories` | Liste des catégories avec leur nombre d'articles |
@@ -155,8 +172,12 @@ Paramètres de `/articles` :
 | Paramètre | Description | Défaut |
 |---|---|---|
 | `category` | Filtrer par catégorie (ex : `cryptocurrency`) | aucun |
+| `search` | Mot à chercher dans les titres (ex : `bitcoin`) | aucun |
+| `sort` | Ordre des dates : `desc` (récents d'abord) ou `asc` | `desc` |
 | `limit` | Nombre d'articles renvoyés (1 à 100) | 20 |
 | `offset` | Nombre d'articles à sauter, pour la pagination | 0 |
+
+Le nombre total d'articles correspondant aux filtres est renvoyé dans l'en-tête de réponse **`X-Total-Count`**. Il permet de calculer le nombre de pages.
 
 ### Exemple dans Swagger
 
@@ -177,6 +198,12 @@ Résultat de `GET /categories` : chaque catégorie avec son nombre d'articles :
 ```bash
 # Les 5 derniers articles crypto
 curl "http://localhost:8000/articles?category=cryptocurrency&limit=5"
+
+# Recherche de « bitcoin », du plus ancien au plus récent
+curl "http://localhost:8000/articles?search=bitcoin&sort=asc"
+
+# Afficher aussi l'en-tête X-Total-Count
+curl -i "http://localhost:8000/articles?category=apps&limit=1"
 
 # Un article précis
 curl "http://localhost:8000/articles/1"
@@ -307,12 +334,13 @@ Diagramme généré par MySQL Workbench (Reverse Engineer) :
 - **Contenu des articles** : seules les informations des pages de catégorie sont récupérées. On pourrait visiter chaque article pour en extraire le résumé ou le texte complet.
 - **Source plus robuste** : TechCrunch tourne sous WordPress et propose des flux RSS par catégorie. Ils seraient moins sensibles aux changements de design du site que le HTML.
 - **Planification** : lancer le scraper automatiquement à intervalles réguliers (cron, Airflow).
-- **API** : ajouter une recherche par mot-clé dans les titres et un filtre par date.
+- **API** : ajouter un filtre par période (entre deux dates) et une recherche par auteur.
 - **Tests** : ajouter des tests de l'API et du stockage avec une base de test.
 
 ## Historique des versions
 
 | Version | Contenu |
 |---|---|
+| **v1.2** | Interface web, recherche dans les titres, tri par date et nombre total de résultats (`X-Total-Count`) |
 | **v1.1** | Récupération des 22 catégories de TechCrunch (au lieu de 5) |
 | **v1.0** | Première version : scraper (5 catégories), base MySQL, API FastAPI, Docker et documentation |

@@ -1,6 +1,8 @@
 """Les points d'accès (endpoints) de l'API."""
 
-from fastapi import APIRouter, HTTPException, Query
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from app.api.schemas import Article, Category
 from app.database import get_connection
@@ -27,24 +29,55 @@ def fetch_all(query: str, params: tuple = ()) -> list[dict]:
         connection.close()
 
 
-@router.get("/articles", response_model=list[Article], tags=["Articles"])
+@router.get(
+    "/articles",
+    response_model=list[Article],
+    tags=["Articles"],
+    responses={
+        200: {
+            "headers": {
+                "X-Total-Count": {
+                    "description": "Nombre total d'articles correspondant aux filtres",
+                    "schema": {"type": "integer"},
+                }
+            }
+        }
+    },
+)
 def list_articles(
+    response: Response,
     category: str | None = Query(None, description="Filtrer par catégorie, ex : cryptocurrency"),
+    search: str | None = Query(None, description="Mot à chercher dans les titres, ex : bitcoin"),
+    sort: Literal["desc", "asc"] = Query("desc", description="Ordre des dates : desc (récent d'abord) ou asc"),
     limit: int = Query(20, ge=1, le=100, description="Nombre d'articles à renvoyer"),
     offset: int = Query(0, ge=0, description="Nombre d'articles à sauter (pagination)"),
 ):
-    """Liste les articles, du plus récent au plus ancien."""
-    query = ARTICLE_SELECT
+    """Liste les articles, avec filtres, recherche, tri et pagination.
+
+    Le nombre total de résultats est renvoyé dans l'en-tête `X-Total-Count`.
+    """
+    conditions = []
     params = []
 
     if category:
-        query += " WHERE c.name = %s"
+        conditions.append("c.name = %s")
         params.append(category)
+    if search:
+        conditions.append("a.title LIKE %s")
+        params.append(f"%{search}%")
 
-    query += " ORDER BY a.published_at DESC LIMIT %s OFFSET %s"
-    params.extend([limit, offset])
+    where = " WHERE " + " AND ".join(conditions) if conditions else ""
 
-    return fetch_all(query, tuple(params))
+    # Nombre total de résultats, pour que l'utilisateur sache combien de pages existent
+    total = fetch_all(
+        "SELECT COUNT(*) AS total FROM articles a JOIN categories c ON c.id = a.category_id" + where,
+        tuple(params),
+    )[0]["total"]
+    response.headers["X-Total-Count"] = str(total)
+
+    # `sort` ne peut valoir que "asc" ou "desc" (vérifié par FastAPI) : on peut l'insérer sans risque
+    query = ARTICLE_SELECT + where + f" ORDER BY a.published_at {sort.upper()} LIMIT %s OFFSET %s"
+    return fetch_all(query, tuple(params + [limit, offset]))
 
 
 @router.get("/articles/{article_id}", response_model=Article, tags=["Articles"])
